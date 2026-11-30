@@ -22,7 +22,7 @@ export type Profile = {
   about: About;
   face: { shape: FaceShape; detected: [FaceShape, FaceShape]; scores: FaceAnalysis['scores']; confidence: FaceAnalysis['confidence']; overridden: boolean } | null;
   colour: { monk: number; depth: SkinAnalysis['depth']; undertone: Undertone; contrast: Contrast; certainty: 'good' | 'fair' | 'low'; palette: Palette; skinHex: string } | null;
-  body: { shape: BodyAnalysis['shape']; source: BodyAnalysis['source']; confidence: BodyAnalysis['confidence']; height: BodyAnalysis['height']; legs: BodyAnalysis['legs']; overridden: boolean } | null;
+  body: { shape: BodyAnalysis['shape']; detected: BodyAnalysis['shape']; source: BodyAnalysis['source']; confidence: BodyAnalysis['confidence']; height: BodyAnalysis['height']; legs: BodyAnalysis['legs']; overridden: boolean } | null;
 };
 
 export type Recommendations = {

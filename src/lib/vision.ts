@@ -8,7 +8,9 @@ import {
 } from '@mediapipe/tasks-vision';
 
 let filesetPromise: ReturnType<typeof FilesetResolver.forVisionTasks> | null = null;
-const fileset = () => (filesetPromise ??= FilesetResolver.forVisionTasks('/mediapipe/wasm'));
+// BASE_URL keeps these working when the site is hosted under a sub-path (e.g. GitHub Pages /roop/).
+const ASSET = import.meta.env?.BASE_URL ?? "/";
+const fileset = () => (filesetPromise ??= FilesetResolver.forVisionTasks(`${ASSET}mediapipe/wasm`));
 
 let facePromise: Promise<FaceLandmarker> | null = null;
 let segPromise: Promise<ImageSegmenter> | null = null;
@@ -20,7 +22,7 @@ const base = (path: string) => ({ modelAssetPath: path, delegate: 'CPU' as const
 export const loadFace = () =>
   (facePromise ??= fileset().then((fs) =>
     FaceLandmarker.createFromOptions(fs, {
-      baseOptions: base('/models/face_landmarker.task'),
+      baseOptions: base(`${ASSET}models/face_landmarker.task`),
       runningMode: 'IMAGE',
       numFaces: 2,
     }),
@@ -29,7 +31,7 @@ export const loadFace = () =>
 export const loadSegmenter = () =>
   (segPromise ??= fileset().then((fs) =>
     ImageSegmenter.createFromOptions(fs, {
-      baseOptions: base('/models/selfie_multiclass.tflite'),
+      baseOptions: base(`${ASSET}models/selfie_multiclass.tflite`),
       runningMode: 'IMAGE',
       outputCategoryMask: true,
       outputConfidenceMasks: false,
@@ -39,7 +41,7 @@ export const loadSegmenter = () =>
 export const loadPose = () =>
   (posePromise ??= fileset().then((fs) =>
     PoseLandmarker.createFromOptions(fs, {
-      baseOptions: base('/models/pose_landmarker_full.task'),
+      baseOptions: base(`${ASSET}models/pose_landmarker_full.task`),
       runningMode: 'IMAGE',
       numPoses: 1,
       outputSegmentationMasks: true,

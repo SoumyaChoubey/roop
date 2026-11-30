@@ -31,6 +31,29 @@
 | Amazon (`junglee`) | ✅ 3/3 | $0.015 ($0.005 each) | Every core field, plus **Neck Style, Style Name (e.g. A-Line), Fit Type**, Pattern, Occasion. |
 | Ajio (`thirdwatch`) | ❌ 0 items | ~$0 | Run "succeeded" but returned nothing, most likely blocked by Ajio. **Dropped for now.** Retry `123webdata/ajio-scraper` later, or reach Ajio through an affiliate network instead. |
 
+## Pinterest (added 30 Nov 2026)
+
+| Scraper | Maintainer | 30-day success | Users (monthly) | Updated | Price | Verdict |
+|---|---|---|---|---|---|---|
+| `epctex/pinterest-scraper` | epctex (established) | 100% (~30k runs) | 4,422 (583) | today | $0.0015/pin (search) | **Picked.** Test returned 10 pins in 9 s with titles, links, 5 image sizes and dominant colour |
+| `afanasenko/pinterest-scraper` | Community | 100% (6.7k runs) | 430 (121) | 4 days | tiered | Backup |
+| `devcake/pinterest-search-scraper` | Community | 99% | 504 (133) | 13 days | tiered | Backup |
+
+See `ideas-and-inspiration.md` for how it's used and the legal caveats.
+
+## More catalogue sources (shortlist, not yet run)
+
+| Source | Scraper | 30-day success | Users (monthly) | Updated | Why add it |
+|---|---|---|---|---|---|
+| **Indian D2C labels on Shopify** | `trovevault/shopify-products-scraper` | 99% | 984 (149) | 4 days ago, 8 reviews | One scraper covers any Shopify store: homegrown ethnic and handloom labels, and the small Instagram brands that run Shopify. **Best next source.** |
+| Flipkart | `shahidirfan/Flipkart-Product-Scraper` | 98% | 381 (36) | 29 days, 5★ (5) | Budget range, tier-2 shoppers |
+| Zara (India) | `karamelo/zara-scraper` | 99% | 329 (20) | 30 days | Western trend pieces |
+| Meesho | `axlymxp/meesho-search-category-scraper` | 100% (93 runs) | 79 (7) | 22 days | Lowest prices; smaller track record |
+| Ajio (retry) | `123webdata/ajio-scraper` | 100% (21 runs) | 10 (4) | 21 days | Thin evidence; validate with 3 items first |
+| Nykaa Fashion, Tata CLiQ, H&M | — | — | — | — | No credible scraper found (stale or ≤ 1 user). Use affiliate feeds instead |
+
+Rough cost to add each at starter size (41 searches × 15 products): ≈ $2–3 per source.
+
 ## Rejected
 
 | Actor | Why |

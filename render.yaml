@@ -1,0 +1,21 @@
+# Render Blueprint: one web service runs the API and serves the built site.
+# Keys are entered in Render's dashboard (never committed). Free plan sleeps after 15 min idle.
+services:
+  - type: web
+    name: roop
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run setup && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/status
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: APIFY_TOKEN
+        sync: false        # paste in the dashboard; powers live Pinterest ideas
+      - key: ANTHROPIC_API_KEY
+        sync: false        # optional; powers the Claude stylist note
+      - key: IDEAS_DAILY_LIMIT
+        value: "40"        # live Pinterest searches per day (≈ $0.60)
+      - key: WRITEUP_DAILY_LIMIT
+        value: "100"       # Claude notes per day

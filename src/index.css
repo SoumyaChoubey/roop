@@ -208,3 +208,18 @@ h3 { font-size: 18px; }
 .q-title { font-weight: 700; font-size: 15px; }
 .art-hero { display: flex; justify-content: center; height: 120px; }
 .art-hero svg { height: 100%; width: auto; }
+
+/* "our pick" marker stays visible even after the person chooses another option */
+.mini-shapes button, .pick { position: relative; }
+.mini-shapes button.ours::after, .pick.ours::after { content: '★'; position: absolute; top: -7px; right: -7px; width: 18px; height: 18px; border-radius: 50%; background: var(--saffron); color: #fff; font-size: 11px; line-height: 18px; text-align: center; box-shadow: 0 0 0 2px var(--surface); }
+.mini-legend { display: flex; gap: 12px; font-size: 11.5px; color: var(--ink-3); margin-top: 6px; }
+.mini-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+
+/* ideas */
+.masonry { columns: 2; column-gap: 8px; }
+@media (min-width: 640px) { .masonry { columns: 3; } }
+.masonry .pin { display: block; break-inside: avoid; margin-bottom: 8px; border-radius: 12px; overflow: hidden; position: relative; background: var(--surface-2); }
+.masonry .pin img { width: 100%; height: auto; display: block; }
+.pin-dot { position: absolute; left: 8px; bottom: 8px; width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 2px #fff; }
+.pin-skeleton { break-inside: avoid; margin-bottom: 8px; border-radius: 12px; background: linear-gradient(90deg, var(--surface-2), #ece4d8, var(--surface-2)); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
+.make-it { background: var(--accent-soft); border-radius: 12px; padding: 12px; }

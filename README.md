@@ -50,3 +50,12 @@ All thresholds (face shape, undertone, body shape) and palettes are first drafts
 - `http://localhost:5173/#gallery` shows every illustration, and every rule tip next to the drawing it maps to. Tips without a drawing are highlighted, so new rules can't slip through without one.
 
 Illustrations live in `src/art/`. They're SVG drawn from proportions (`people.tsx`, `garments.tsx`, `accessories.tsx`), coloured with the person's skin tone, best palette colours and best metal. `artFor()` in `src/art/index.tsx` maps each tip's wording to its drawings.
+
+## Hosting
+
+**Online demo (GitHub Pages):** `https://soumyachoubey.github.io/roop/` (try `#demo` for a sample profile).
+Every push to `main` rebuilds it through `.github/workflows/pages.yml`. The demo is fully static: face, colour and body analysis run on the visitor's phone; product matching runs in the browser on the bundled catalogue; idea boards come from saved Pinterest searches. **No API keys are used or exposed**, so visitors never spend your Apify or Anthropic credit. Live Pinterest search and the Claude stylist note need the server (below).
+
+**Full app with live features (Render):** `render.yaml` deploys the server and site together. Keys (`APIFY_TOKEN`, `ANTHROPIC_API_KEY`) go in Render's dashboard, never in the repo. Per-visitor rate limits and daily caps (`IDEAS_DAILY_LIMIT`, `WRITEUP_DAILY_LIMIT`) bound the spend.
+
+To refresh what the static demo shows, re-run `npm run apify:catalog -- --sources=myntra,amazon --yes` (and open some Ideas boards locally to cache more looks), then commit `data/` and push.

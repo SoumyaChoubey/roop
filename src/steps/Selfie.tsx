@@ -81,14 +81,14 @@ export function SelfieStep({ result, setResult, onNext, face, onFace }: {
           </div>
           <div className="pick-grid six">
             {[...FACE_SHAPES].sort((a, b) => result.face.scores[b] - result.face.scores[a]).map((s) => (
-              <button key={s} className={`pick ${(face ?? result.face.top[0]) === s ? 'on' : ''}`} onClick={() => onFace(s)} style={{ padding: '6px 2px' }}>
+              <button key={s} className={`pick ${(face ?? result.face.top[0]) === s ? 'on' : ''} ${s === result.face.top[0] ? 'ours' : ''}`} onClick={() => onFace(s)} style={{ padding: '6px 2px', position: 'relative' }}>
                 <span className="pick-art" style={{ height: 52 }}><FaceArt shape={s} skin={result.skin.hex} /></span>
                 <span style={{ fontSize: 11.5 }}>{FACE_LABEL[s].replace(' (long)', '')}</span>
                 <small>{Math.round(result.face.scores[s] * 100)}%</small>
               </button>
             ))}
           </div>
-          <p className="small muted" style={{ margin: 0 }}>Our best match is highlighted. Tap another if it looks more like you.</p>
+          <p className="small muted" style={{ margin: 0 }}>★ is our best match. Tap another if it looks more like you.</p>
         </div>
       )}
 

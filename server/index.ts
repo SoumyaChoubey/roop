@@ -5,9 +5,27 @@ import path from 'node:path';
 import fs from 'node:fs';
 import Anthropic from '@anthropic-ai/sdk';
 import { loadProducts, matchProducts, type MatchRequest } from './products.ts';
+import { getBoard, rankByPalette } from './ideas.ts';
 
 const app = express();
+app.set('trust proxy', 1); // behind Render/Vercel proxies, so req.ip is the visitor's IP
 app.use(express.json({ limit: '200kb' }));
+
+// ---- spending guards: every paid call (Claude, Apify) runs on the owner's keys ----
+/** Per-visitor rate limit for an endpoint: `max` requests per `windowMin` minutes. */
+function rateLimit(max: number, windowMin: number) {
+  const hits = new Map<string, number[]>();
+  return (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const now = Date.now(), key = req.ip ?? 'unknown';
+    const recent = (hits.get(key) ?? []).filter((t) => now - t < windowMin * 60_000);
+    if (recent.length >= max) { res.status(429).json({ error: 'Too many requests. Try again in a little while.' }); return; }
+    recent.push(now);
+    hits.set(key, recent);
+    next();
+  };
+}
+const WRITEUP_DAILY_LIMIT = Number(process.env.WRITEUP_DAILY_LIMIT ?? 100); // ≈ $3/day worst case
+let writeUpDay = new Date().toDateString(), writeUpsToday = 0;
 
 const hasKey = Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
 const client = hasKey ? new Anthropic() : null;
@@ -54,9 +72,14 @@ Rules:
 - If a confidence is "low", say gently that it's a starting point a stylist can confirm.
 - Keep it short. Each highlight detail is 1-2 sentences.`;
 
-app.post('/api/write-up', async (req, res) => {
+app.post('/api/write-up', rateLimit(6, 60), async (req, res) => {
   if (!client) {
     res.status(503).json({ error: 'No ANTHROPIC_API_KEY set on the server. The rule-based advice still works.' });
+    return;
+  }
+  if (new Date().toDateString() !== writeUpDay) { writeUpDay = new Date().toDateString(); writeUpsToday = 0; }
+  if (++writeUpsToday > WRITEUP_DAILY_LIMIT) {
+    res.status(429).json({ error: 'Daily stylist-note limit reached' });
     return;
   }
   try {
@@ -89,6 +112,20 @@ app.post('/api/write-up', async (req, res) => {
 
 app.post('/api/products', (req, res) => {
   res.json(matchProducts(req.body as MatchRequest));
+});
+
+// Idea boards: Pinterest looks for the cuts that suit the person, in their chosen vibe.
+app.post('/api/ideas', rateLimit(20, 60), async (req, res) => {
+  const { boards = [], palette = [], avoid = [] } = req.body as { boards: { id: string; query: string }[]; palette: string[]; avoid?: string[] };
+  const out: { id: string; query: string; pins: ReturnType<typeof rankByPalette>; source: string; error?: string }[] = [];
+  const queue = boards.slice(0, 8);
+  await Promise.all(Array.from({ length: 3 }, async () => {
+    for (let b = queue.shift(); b; b = queue.shift()) {
+      const r = await getBoard(b.query);
+      out.push({ id: b.id, query: b.query, pins: rankByPalette(r.pins, palette, avoid), source: r.source, error: r.error });
+    }
+  }));
+  res.json({ boards: boards.map((b) => out.find((o) => o.id === b.id)).filter(Boolean) });
 });
 
 // Production: serve the built app.

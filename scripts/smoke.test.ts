@@ -92,7 +92,7 @@ const profile: Profile = {
   about: { styling: 'women', occupation: 'teacher', occasions: ['work', 'festive'], climate: 'humid', budget: 'mid', wear: 'indian' },
   face: { shape: 'round', detected: ['round', 'oval'], scores: Object.fromEntries(FACE_SHAPES.map((s) => [s, 1 / 6])) as never, confidence: 'fair', overridden: false },
   colour: { monk: 6, depth: 'medium', undertone: 'warm', contrast: 'high', certainty: 'good', palette: paletteFor('medium', 'warm'), skinHex: '#a07e56' },
-  body: { shape: 'pear', source: 'measurements', confidence: 'good', height: 'petite', legs: null, overridden: false },
+  body: { shape: 'pear', detected: 'pear', source: 'measurements', confidence: 'good', height: 'petite', legs: null, overridden: false },
 };
 
 await test('A teacher in Chennai who wears Indian clothes gets Indian-only body advice plus context', () => {

@@ -53,7 +53,7 @@ export default function App() {
         certainty: colour.tone.certainty, palette: colour.palette, skinHex: selfie.skin.hex,
       } : null,
       body: body ? {
-        shape: bodyOverride ?? body.shape, source: body.source, confidence: body.confidence, height: body.height, legs: body.legs,
+        shape: bodyOverride ?? body.shape, detected: body.shape, source: body.source, confidence: body.confidence, height: body.height, legs: body.legs,
         overridden: Boolean(bodyOverride && bodyOverride !== body.shape),
       } : null,
     };

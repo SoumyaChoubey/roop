@@ -6,10 +6,16 @@ import { BUDGET_RANGE } from '../rules/context';
 import { FACE_LABEL } from '../rules/face';
 import type { AdviceGroup, Tip } from '../rules/types';
 import { Art, BodyArt, FaceArt, artFor, metalFor, type ArtTheme } from '../art';
+import { FabricSwatch } from '../art/fabrics';
+import { fabricAdvice } from '../rules/fabrics';
+import { STATIC, getIdeas, getProducts, getStatus, getWriteUp } from '../lib/api';
+import { BOARD_GROUPS, VIBES, boardQuery, type Vibe } from '../rules/vibes';
+import { NECK_LABEL } from '../art';
 
-type Tab = 'overview' | 'colours' | 'face' | 'western' | 'indian' | 'shop';
+type Tab = 'overview' | 'colours' | 'fabrics' | 'face' | 'western' | 'indian' | 'ideas' | 'shop';
 type WriteUp = { headline: string; intro: string; highlights: { title: string; detail: string }[]; outfits: { occasion: string; outfit: string }[]; shopping_list: string[] };
-type ProductHit = { id: string; source: string; title: string; brand: string; price: number | null; mrp: number | null; url: string; image: string | null; reasons: string[] };
+type IdeaBoard = { pins: { id: string; title: string; image: string; width: number; height: number; url: string; color: string | null; inPalette: boolean }[]; source: string; error?: string };
+type ProductHit = { id: string; source: string; title: string; brand: string; price: number | null; mrp: number | null; url: string; image: string | null; reasons: string[]; specs?: Record<string, string> };
 
 const SOURCE_LABEL = { measurements: 'From your measurements', photo: 'From your photo', self: 'You picked this' } as const;
 
@@ -17,12 +23,19 @@ export function Results({ profile, onFace, onBody, onRestart }: {
   profile: Profile; onFace: (s: FaceShape) => void; onBody: (s: BodyShape) => void; onRestart: () => void;
 }) {
   const recs = useMemo(() => recommend(profile), [profile]);
+  const fabrics = useMemo(() => fabricAdvice({
+    styling: profile.about.styling, body: profile.body?.shape ?? null, depth: profile.colour?.depth ?? null, undertone: profile.colour?.undertone ?? null,
+    contrast: profile.colour?.contrast ?? null, climate: profile.about.climate, occasions: profile.about.occasions,
+  }), [profile]);
   const [tab, setTab] = useState<Tab>('overview');
   const [status, setStatus] = useState<{ writeUp: boolean; products: number } | null>(null);
   const [note, setNote] = useState<WriteUp | null>(null);
   const [noteState, setNoteState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [noteError, setNoteError] = useState<string>('');
   const [products, setProducts] = useState<Record<string, ProductHit[]> | null>(null);
+  const [vibe, setVibe] = useState<Vibe>('classic');
+  const [ideas, setIdeas] = useState<Record<string, IdeaBoard>>({});
+  const [ideasPending, setIdeasPending] = useState<Set<string>>(new Set());
   const styling = profile.about.styling;
   const best = useMemo(() => profile.colour?.palette.best ?? [], [profile.colour]);
   const skin = profile.colour?.skinHex ?? '#c99a72';
@@ -31,7 +44,7 @@ export function Results({ profile, onFace, onBody, onRestart }: {
   }), [best, profile.colour, profile.face?.shape, skin]);
 
   useEffect(() => {
-    fetch('/api/status').then((r) => r.json()).then(setStatus).catch(() => setStatus({ writeUp: false, products: 0 }));
+    getStatus().then(setStatus).catch(() => setStatus({ writeUp: false, products: 0 }));
   }, []);
 
   // Stylist note from Claude: sent only the derived profile, never photos.
@@ -48,8 +61,7 @@ export function Results({ profile, onFace, onBody, onRestart }: {
     if (!status?.writeUp) return;
     setNoteState('loading');
     const ctrl = new AbortController();
-    fetch('/api/write-up', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: ctrl.signal })
-      .then(async (r) => { if (!r.ok) throw new Error((await r.json()).error); return r.json(); })
+    getWriteUp(payload, ctrl.signal)
       .then((n: WriteUp) => { setNote(n); setNoteState('idle'); })
       .catch((e: Error) => { if (e.name !== 'AbortError') { setNoteError(e.message); setNoteState('error'); } });
     return () => ctrl.abort();
@@ -61,16 +73,41 @@ export function Results({ profile, onFace, onBody, onRestart }: {
     const groups = recs.groups.filter((g) => g.category).map((g) => ({
       category: g.category!, targets: g.great.map((t) => t.match ?? {}).filter((m) => Object.keys(m).length), queries: g.great.map((t) => t.query).filter(Boolean),
     }));
-    fetch('/api/products', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ styling, budget: BUDGET_RANGE[profile.about.budget], palette: { best: best.map((s) => s.hex), avoid: profile.colour.palette.avoid.map((s) => s.hex), metals: profile.colour.palette.metals }, groups }),
-    }).then((r) => r.json()).then((d) => setProducts(d.byCategory)).catch(() => setProducts(null));
+    getProducts({ styling, budget: BUDGET_RANGE[profile.about.budget], palette: { best: best.map((s) => s.hex), avoid: profile.colour.palette.avoid.map((s) => s.hex), metals: profile.colour.palette.metals }, groups: groups as never })
+      .then((d) => setProducts(d.byCategory as unknown as Record<string, ProductHit[]>)).catch(() => setProducts(null));
   }, [status?.products, recs, profile, styling, best]);
 
-  const tabs: [Tab, string][] = [['overview', 'Overview'], ['colours', 'Colours'], ['face', 'Face']];
+  // Idea boards: one per key garment group, searched in the chosen vibe, fetched only when the tab is open.
+  const boards = useMemo(() => BOARD_GROUPS
+    .map((id) => recs.groups.find((g) => g.id === id))
+    .filter((g): g is AdviceGroup => Boolean(g && g.great.some((t) => t.query)))
+    .slice(0, 5)
+    .map((g, i) => {
+      const tip = g.great.find((t) => t.query)!;
+      const colour = best[i % Math.max(1, best.length)];
+      const word = colour ? (colour.name.match(/\(([^)]+)\)/)?.[1] ?? colour.name).toLowerCase() : '';
+      return { id: g.id, group: g, tip, colour, query: boardQuery(vibe, `${word} ${tip.query}`) };
+    }), [recs, vibe, best]);
+  useEffect(() => {
+    if (tab !== 'ideas' || !boards.length) return;
+    const missing = boards.filter((b) => !ideas[b.query] && !ideasPending.has(b.query));
+    if (!missing.length) return;
+    setIdeasPending((prev) => new Set([...prev, ...missing.map((b) => b.query)]));
+    getIdeas({ boards: missing.map((b) => ({ id: b.query, query: b.query })), palette: best.map((s) => s.hex), avoid: profile.colour?.palette.avoid.map((s) => s.hex) ?? [] })
+      .then((d: { boards: (IdeaBoard & { id: string })[] }) => setIdeas((prev) => ({ ...prev, ...Object.fromEntries(d.boards.map((b) => [b.id, b])) })))
+      .catch(() => setIdeas((prev) => ({ ...prev, ...Object.fromEntries(missing.map((b) => [b.query, { pins: [], source: 'none', error: 'network' }])) })))
+      .finally(() => setIdeasPending((prev) => { const n = new Set(prev); missing.forEach((b) => n.delete(b.query)); return n; }));
+  }, [tab, boards, ideas, best, ideasPending, profile.colour]);
+  const neckNames = useMemo(() => {
+    const g = recs.groups.find((x) => x.id === 'necklines');
+    return g ? [...new Set(g.great.flatMap((t) => artFor('necklines', t, styling)).map((a) => (a.k === 'garment' ? a.label ?? '' : '')).filter((x) => x.length > 0))].slice(0, 3) : [];
+  }, [recs, styling]);
+  void NECK_LABEL;
+
+  const tabs: [Tab, string][] = [['overview', 'Overview'], ['colours', 'Colours'], ['fabrics', 'Fabrics'], ['face', 'Face']];
   if (recs.groups.some((g) => g.section === 'western')) tabs.push(['western', 'Western']);
   if (recs.groups.some((g) => g.section === 'indian')) tabs.push(['indian', 'Indian']);
-  tabs.push(['shop', 'Shop']);
+  tabs.push(['ideas', 'Ideas'], ['shop', 'Shop']);
   const shapes = styling === 'women' ? WOMEN_SHAPES : MEN_SHAPES;
 
   return (
@@ -89,12 +126,15 @@ export function Results({ profile, onFace, onBody, onRestart }: {
               <span className="art-hero" style={{ width: 92, height: 110 }}><FaceArt shape={profile.face.shape} skin={skin} guides /></span>
               <div>
                 <div className="stat-title">{FACE_LABEL[profile.face.shape]}</div>
-                <span className={`badge ${profile.face.confidence}`}>{profile.face.overridden ? 'your pick' : `${profile.face.confidence} confidence`}</span>
+                {profile.face.overridden
+                  ? <div className="small muted">You chose this<br /><button className="btn link small" style={{ padding: 0 }} onClick={() => onFace(profile.face!.detected[0])}>← Back to ★ {FACE_LABEL[profile.face.detected[0]]}</button></div>
+                  : <span className={`badge ${profile.face.confidence}`}>★ our pick · {profile.face.confidence} confidence</span>}
               </div>
             </div>
             <div className="mini-shapes" aria-label="Change face shape">
-              {FACE_SHAPES.map((s) => <button key={s} title={FACE_LABEL[s]} className={s === profile.face!.shape ? 'on' : ''} onClick={() => onFace(s)}><FaceArt shape={s} skin={skin} /></button>)}
+              {FACE_SHAPES.map((s) => <button key={s} title={`${FACE_LABEL[s]}${s === profile.face!.detected[0] ? ' (our pick)' : ''}`} className={`${s === profile.face!.shape ? 'on' : ''} ${s === profile.face!.detected[0] ? 'ours' : ''}`} onClick={() => onFace(s)}><FaceArt shape={s} skin={skin} /></button>)}
             </div>
+            <div className="mini-legend"><span><i style={{ background: 'var(--saffron)', borderRadius: '50%' }} />our pick</span><span><i style={{ border: '1.5px solid var(--accent)', background: 'var(--accent-soft)' }} />showing</span></div>
           </div>
         )}
         {profile.colour && (
@@ -120,12 +160,15 @@ export function Results({ profile, onFace, onBody, onRestart }: {
               <div>
                 <div className="stat-title">{BODY_LABEL[profile.body.shape].replace(/ \(.*\)/, '')}</div>
                 <p className="small muted" style={{ margin: '0 0 6px' }}>{SOURCE_LABEL[profile.body.source]}{profile.body.height && profile.body.height !== 'average' ? ` · ${profile.body.height}` : ''}</p>
-                <span className={`badge ${profile.body.confidence}`}>{profile.body.confidence} confidence</span>
+                {profile.body.overridden
+                  ? <div className="small muted">You chose this<br /><button className="btn link small" style={{ padding: 0 }} onClick={() => onBody(profile.body!.detected)}>← Back to ★ {BODY_LABEL[profile.body.detected].replace(/ \(.*\)/, '')}</button></div>
+                  : <span className={`badge ${profile.body.confidence}`}>★ {profile.body.source === 'self' ? 'your pick' : 'our pick'} · {profile.body.confidence} confidence</span>}
               </div>
             </div>
             <div className="mini-shapes" aria-label="Change body shape">
-              {shapes.map((s) => <button key={s} title={BODY_LABEL[s]} className={s === profile.body!.shape ? 'on' : ''} onClick={() => onBody(s)}><BodyArt shape={s} styling={styling} skin={skin} /></button>)}
+              {shapes.map((s) => <button key={s} title={`${BODY_LABEL[s]}${s === profile.body!.detected ? ' (★)' : ''}`} className={`${s === profile.body!.shape ? 'on' : ''} ${s === profile.body!.detected ? 'ours' : ''}`} onClick={() => onBody(s)}><BodyArt shape={s} styling={styling} skin={skin} /></button>)}
             </div>
+            <div className="mini-legend"><span><i style={{ background: 'var(--saffron)', borderRadius: '50%' }} />{profile.body!.source === 'self' ? 'your pick' : 'our pick'}</span><span><i style={{ border: '1.5px solid var(--accent)', background: 'var(--accent-soft)' }} />showing</span></div>
           </div>
         ) : (
           <div className="card tint"><span className="eyebrow">Body shape</span><p className="small muted">Skipped. Add it any time for clothing advice.</p></div>
@@ -190,9 +233,93 @@ export function Results({ profile, onFace, onBody, onRestart }: {
         </div>
       )}
 
+      {tab === 'fabrics' && (
+        <div className="stack">
+          <div className="card flat stack" style={{ gap: 10 }}>
+            <h3>Fabrics and textures that suit you</h3>
+            <p className="small muted" style={{ margin: 0 }}>Chosen for your shape, colouring, weather and occasions. Shown in your colours.</p>
+            <div className="tile-grid">
+              {fabrics.great.map((f, i) => {
+                const colour = best[i % Math.max(1, best.length)];
+                const phrase = `${colour?.name.toLowerCase().replace(/\s*\(.*\)/, '') ?? ''} ${f.fabric.name.toLowerCase()} ${f.use.split(',')[0].trim().replace(/s$/, '')}`.trim();
+                return (
+                  <div key={f.fabric.id} className="tile">
+                    <div className="tile-art"><FabricSwatch id={f.fabric.id} color={colour?.hex ?? theme.fill} /></div>
+                    <span className="tile-label">{f.fabric.name}{f.fabric.aka ? <span className="muted" style={{ fontWeight: 400 }}> · {f.fabric.aka}</span> : null}</span>
+                    <span className="tile-why">{f.why}</span>
+                    <span className="tile-why"><b>Use for:</b> {f.use}</span>
+                    <span className="tile-shop">{shopLinks(phrase).slice(0, 2).map((l) => <a key={l.store} href={l.url} target="_blank" rel="noreferrer">{l.store} ›</a>)}</span>
+                  </div>
+                );
+              })}
+            </div>
+            {fabrics.skip.length > 0 && (
+              <>
+                <span className="section-label">Skip</span>
+                <div className="skip-row">
+                  {fabrics.skip.map((f) => (
+                    <div key={f.fabric.id} className="tile skip-tile" title={f.why}>
+                      <div className="tile-art"><FabricSwatch id={f.fabric.id} color={theme.fill} /><span className="skip-badge">✕</span></div>
+                      <span className="tile-label">{f.fabric.name}</span>
+                      <span className="tile-why">{f.why}</span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
       {(tab === 'face' || tab === 'western' || tab === 'indian') && (
         <div className="stack">
           {recs.groups.filter((g) => g.section === tab).map((g) => <VisualGroup key={g.id} g={g} styling={styling} theme={theme} best={best.map((s) => ({ hex: s.hex, name: s.name }))} />)}
+        </div>
+      )}
+
+      {tab === 'ideas' && (
+        <div className="stack">
+          <div className="card flat stack" style={{ gap: 10 }}>
+            <h3>Your vibe</h3>
+            <div className="chips">
+              {(Object.keys(VIBES) as Vibe[]).map((v) => <button key={v} className={`chip ${vibe === v ? 'on' : ''}`} onClick={() => setVibe(v)}>{VIBES[v].label}</button>)}
+            </div>
+            <p className="small muted" style={{ margin: 0 }}>{VIBES[vibe].note}</p>
+          </div>
+          {boards.map((b) => {
+            const data = ideas[b.query];
+            const spec = makeSpec(b.tip.label, b.id, neckNames, fabrics.great.slice(0, 2).map((f) => f.fabric.name), best.slice(0, 3).map((c) => c.name), VIBES[vibe].label);
+            return (
+              <div key={b.query} className="card flat stack" style={{ gap: 10 }}>
+                <div className="row" style={{ gap: 10 }}>
+                  <span className="art-hero" style={{ width: 46, height: 56, flex: 'none' }}>{artFor(b.id, b.tip, styling)[0] && <Art spec={artFor(b.id, b.tip, styling)[0]} theme={theme} />}</span>
+                  <div><h3>{b.group.title}, {VIBES[vibe].label.toLowerCase()}</h3><span className="small muted">{b.tip.label}{b.colour ? <> · in <i style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 3, background: b.colour.hex, verticalAlign: -1 }} /> {b.colour.name.replace(/\s*\(.*\)/, '')}</> : null}</span></div>
+                </div>
+                {!data && ideasPending.has(b.query) && <div className="masonry">{[160, 220, 180, 200, 150, 210].map((h, i) => <div key={i} className="pin-skeleton" style={{ height: h }} />)}</div>}
+                {data && !data.pins.length && <div className="warn small">No looks found for this one{data.error ? ` (${data.error})` : ''}. The spec below still works for a tailor.</div>}
+                {data?.source === 'similar' && <div className="small muted">{STATIC ? 'Showing saved looks; live Pinterest search is off in the online demo.' : 'Showing similar saved looks; live Pinterest search is unavailable right now.'}</div>}
+                {data && data.pins.length > 0 && (
+                  <div className="masonry">
+                    {data.pins.slice(0, 9).map((p) => (
+                      <a key={p.id} href={p.url} target="_blank" rel="noreferrer" className="pin" title={p.title}>
+                        <img src={p.image} alt={p.title || 'Outfit idea'} loading="lazy" style={{ aspectRatio: `${p.width} / ${p.height}` }} />
+                        {p.inPalette && <span className="pin-dot" style={{ background: p.color ?? undefined }} title="In your colours" />}
+                      </a>
+                    ))}
+                  </div>
+                )}
+                <div className="make-it">
+                  <div className="row"><b className="small">Make it</b><span className="spacer" /><span className="small muted">for a tailor or small label</span></div>
+                  <p className="small" style={{ margin: '4px 0 8px' }}>{spec}</p>
+                  <div className="row" style={{ gap: 8 }}>
+                    <button className="btn ghost small" onClick={() => navigator.clipboard?.writeText(spec)}>Copy</button>
+                    <a className="btn ghost small" href={`https://wa.me/?text=${encodeURIComponent(`Hi! Can you make this for me?\n${spec}`)}`} target="_blank" rel="noreferrer">Send on WhatsApp</a>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+          <p className="small muted" style={{ margin: 0, textAlign: 'center' }}>Ideas from Pinterest. Tap any look to see it there.</p>
         </div>
       )}
 
@@ -225,6 +352,7 @@ export function Results({ profile, onFace, onBody, onRestart }: {
                           <span className="title">{p.title}</span>
                           {p.price != null && <span className="price">₹{p.price.toLocaleString('en-IN')}{p.mrp && p.mrp > p.price ? <s className="muted small" style={{ marginLeft: 6, fontWeight: 400 }}>₹{p.mrp.toLocaleString('en-IN')}</s> : null}</span>}
                           {p.reasons[0] && <span className="reason">{p.reasons[0]}</span>}
+                          {fabricOf(p.specs) && <span className="small muted">{fabricOf(p.specs)}</span>}
                           <span className="small muted">{p.source === 'myntra' ? 'Myntra' : p.source === 'amazon' ? 'Amazon' : p.source}</span>
                         </div>
                       </a>
@@ -248,6 +376,23 @@ export function Results({ profile, onFace, onBody, onRestart }: {
     </div>
   );
 }
+
+/** A plain-language spec a tailor or small brand can make from: cut, neck, fabric, colours, vibe. */
+function makeSpec(cut: string, groupId: string, necks: string[], fabrics: string[], colours: string[], vibe: string) {
+  const neckable = ['kurtas', 'blouses', 'tops', 'dresses', 'lehengas'].includes(groupId);
+  const parts = [cut.replace(/\.$/, '')];
+  if (neckable && necks.length) parts.push(`Neckline: ${necks.join(' or ')}`);
+  if (fabrics.length) parts.push(`Fabric: ${fabrics.join(' or ')}`);
+  if (colours.length) parts.push(`Colours: ${colours.map((c) => c.replace(/\s*\(.*\)/, '')).join(', ')}`);
+  parts.push(`Style: ${vibe}`);
+  return parts.join(' · ');
+}
+
+const fabricOf = (specs?: Record<string, string>) => {
+  if (!specs) return null;
+  const k = Object.keys(specs).find((x) => /^(fabrics?|material|fabric type)$/i.test(x.trim()));
+  return k ? [...new Set(specs[k].split(',').map((v) => v.trim()))].join(', ') : null;
+};
 
 /** One picture per tip: what to wear in your colours, and smaller greyed-out pictures of what to skip. */
 function VisualGroup({ g, styling, theme, best }: { g: AdviceGroup; styling: 'women' | 'men'; theme: ArtTheme; best: { hex: string; name: string }[] }) {

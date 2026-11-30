@@ -16,7 +16,8 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "esbuild scripts/smoke.test.ts --bundle --platform=node --format=esm --packages=external --outfile=node_modules/.tmp/smoke.mjs --log-level=warning && node node_modules/.tmp/smoke.mjs",
-    "setup": "sh scripts/setup-models.sh"
+    "setup": "sh scripts/setup-models.sh",
+    "build:pages": "tsc -b && VITE_STATIC=1 vite build && node scripts/build-static.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

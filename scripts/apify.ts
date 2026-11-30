@@ -20,6 +20,7 @@ const ACTORS = {
   ajio: 'thirdwatch~ajio-scraper',
   amazon: 'junglee~Amazon-crawler',
   crawler: 'apify~website-content-crawler',
+  pinterest: 'epctex~pinterest-scraper', // 4.4k users, ~30k runs/month at 100% success (30 Nov 2026)
 } as const;
 
 type Source = 'myntra' | 'ajio' | 'amazon';
@@ -232,6 +233,15 @@ async function guides() {
   console.log(`${r.status}: ${r.items.length} articles → data/guides/ ($${r.usd.toFixed(4)})`);
 }
 
-need(['validate', 'catalog', 'guides'].includes(cmd), 'Usage: npm run apify:validate | npm run apify:catalog -- [--sources=myntra,ajio,amazon] [--per=15] [--yes] | npm run apify:guides -- [--yes]');
+async function pinsTest() {
+  const q = args.find((a) => a.startsWith('--q='))?.split('=')[1] ?? 'pear body shape anarkali outfit';
+  console.log(`Pinterest test: "${q}", 6 pins, search only (~$0.01)`);
+  const r = await run(ACTORS.pinterest, { search: q, getDetails: false, maxItems: 6, endPage: 1 }, 'pinterest');
+  fs.writeFileSync(path.join(RAW, 'validate-pinterest.json'), JSON.stringify(r.items, null, 2));
+  console.log(`${r.status}: ${r.items.length} pins in ${r.secs}s, cost $${r.usd.toFixed(4)}`);
+  if (r.items[0]) console.log('keys:', Object.keys(r.items[0]).join(', '));
+}
+
+need(['validate', 'catalog', 'guides', 'pins-test'].includes(cmd), 'Usage: npm run apify:validate | npm run apify:catalog -- [--sources=myntra,ajio,amazon] [--per=15] [--yes] | npm run apify:guides -- [--yes] | node scripts/apify.ts pins-test [--q=...]');
 need(TOKEN, 'Missing APIFY_TOKEN. Copy .env.example to .env and paste your token from console.apify.com → Settings → API & Integrations.');
-await ({ validate, catalog, guides } as Record<string, () => Promise<void>>)[cmd]();
+await ({ validate, catalog, guides, 'pins-test': pinsTest } as Record<string, () => Promise<void>>)[cmd]();
