@@ -274,3 +274,17 @@ body.print-preview .report { display: block; max-width: 794px; margin: 0 auto; b
   .app { max-width: none; padding: 0; }
   .report { display: block !important; box-shadow: none !important; padding: 0 !important; max-width: none !important; }
 }
+
+/* ---------- in-page camera ---------- */
+.camera { position: fixed; inset: 0; z-index: 50; background: #000; display: flex; align-items: center; justify-content: center; }
+.camera video { width: 100%; height: 100%; object-fit: cover; }
+.camera video.mirror { transform: scaleX(-1); }
+.camera-guide { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.camera-guide ellipse, .camera-guide path { fill: none; stroke: rgba(255,255,255,0.85); stroke-width: 0.8; stroke-dasharray: 2.5 2; }
+.camera-tip { position: absolute; top: calc(14px + env(safe-area-inset-top)); left: 12px; right: 12px; text-align: center; color: #fff; font-size: 13px; font-weight: 600; background: rgba(0,0,0,0.45); border-radius: 999px; padding: 7px 12px; }
+.camera-count { position: absolute; font-size: 96px; font-weight: 700; color: #fff; text-shadow: 0 2px 20px rgba(0,0,0,0.5); }
+.camera-bar { position: absolute; bottom: 0; left: 0; right: 0; padding: 16px 20px calc(18px + env(safe-area-inset-bottom)); display: flex; align-items: center; justify-content: space-between; background: linear-gradient(to top, rgba(0,0,0,0.65), transparent); }
+.camera .cam-btn { color: #fff; border-color: rgba(255,255,255,0.5); background: rgba(0,0,0,0.25); }
+.shutter { width: 74px; height: 74px; border-radius: 50%; border: 5px solid #fff; background: rgba(255,255,255,0.25); cursor: pointer; }
+.shutter:active { background: #fff; }
+.shutter:disabled { opacity: 0.4; }

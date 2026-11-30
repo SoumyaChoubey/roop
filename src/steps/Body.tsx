@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { analysePhoto, BODY_LABEL, MEN_SHAPES, WOMEN_SHAPES, type BodyShape, type Measurements, type PhotoBody, type Styling } from '../lib/body';
 import { detectPose, fileToCanvas } from '../lib/vision';
 import { BodyArt } from '../art';
 import { ICONS } from '../art/icons';
+import { CameraCapture, cameraSupported } from './Camera';
 
 const HINT: Record<BodyShape, string> = {
   hourglass: 'Bust and hips even, defined waist', pear: 'Hips wider than shoulders', apple: 'Fuller through the middle',
@@ -19,7 +20,7 @@ const HEIGHTS: Record<Styling, [string, number][]> = {
 type Mode = 'pick' | 'measure' | 'photo';
 
 export function BodyStep({ styling, skin, m, setM, picked, setPicked, photo, setPhoto, onNext, onSkip }: {
-  styling: Styling; skin: string; m: Measurements; setM: (m: Measurements) => void;
+  styling: Styling; skin: string; m: Measurements; setM: Dispatch<SetStateAction<Measurements>>;
   picked: BodyShape | null; setPicked: (s: BodyShape | null) => void;
   photo: { body: PhotoBody | null; url: string } | null; setPhoto: (p: { body: PhotoBody | null; url: string } | null) => void;
   onNext: () => void; onSkip: () => void;
@@ -27,11 +28,12 @@ export function BodyStep({ styling, skin, m, setM, picked, setPicked, photo, set
   const [mode, setMode] = useState<Mode>(m.bust && m.waist && m.hip ? 'measure' : photo ? 'photo' : 'pick');
   const [clothing, setClothing] = useState<'fitted' | 'loose'>('fitted');
   const [busy, setBusy] = useState(false);
+  const [camOpen, setCamOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const shapes = styling === 'women' ? WOMEN_SHAPES : MEN_SHAPES;
   const u = m.unit;
-  const num = (k: keyof Measurements) => (e: React.ChangeEvent<HTMLInputElement>) => setM({ ...m, [k]: e.target.value === '' ? undefined : Number(e.target.value) });
+  const num = (k: keyof Measurements) => (e: React.ChangeEvent<HTMLInputElement>) => { const v = e.target.value; setM((x) => ({ ...x, [k]: v === '' ? undefined : Number(v) })); };
   const heightCm = m.height ? (u === 'in' ? m.height * 2.54 : m.height) : null;
   const band = heightCm ? HEIGHTS[styling].findIndex(([, h], i, arr) => i === arr.length - 1 || heightCm < (h + arr[i + 1][1]) / 2) : -1;
   const hasMeasures = Boolean(m.bust && m.waist && m.hip);
@@ -96,8 +98,8 @@ export function BodyStep({ styling, skin, m, setM, picked, setPicked, photo, set
           <div className="row">
             <span className="spacer" />
             <div className="seg" style={{ width: 120 }}>
-              <button className={u === 'in' ? 'on' : ''} onClick={() => setM({ ...m, unit: 'in' })}>in</button>
-              <button className={u === 'cm' ? 'on' : ''} onClick={() => setM({ ...m, unit: 'cm' })}>cm</button>
+              <button className={u === 'in' ? 'on' : ''} onClick={() => setM((x) => ({ ...x, unit: 'in' }))}>in</button>
+              <button className={u === 'cm' ? 'on' : ''} onClick={() => setM((x) => ({ ...x, unit: 'cm' }))}>cm</button>
             </div>
           </div>
           <div className="pick-grid">
@@ -134,9 +136,20 @@ export function BodyStep({ styling, skin, m, setM, picked, setPicked, photo, set
           )}
           {error && <div className="err">{error}</div>}
           <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => handle(e.target.files?.[0])} />
-          <button className="btn ghost" disabled={busy} onClick={() => fileRef.current?.click()}>
-            {busy ? <><span className="spinner dark" /> Reading…</> : photo ? 'Use a different photo' : 'Add a full-length photo'}
-          </button>
+          {busy ? (
+            <button className="btn ghost" disabled><span className="spinner dark" /> Reading…</button>
+          ) : (
+            <div className="row">
+              {cameraSupported() && <button className="btn block" onClick={() => setCamOpen(true)}>{photo ? 'Retake with camera' : 'Take a photo (10s timer)'}</button>}
+              <button className="btn ghost" onClick={() => fileRef.current?.click()}>{photo ? 'Choose another' : 'Upload'}</button>
+            </div>
+          )}
+          {camOpen && (
+            <CameraCapture facing="environment" guide="body"
+              onCapture={(f) => { setCamOpen(false); handle(f); }}
+              onCancel={() => setCamOpen(false)}
+              onUnavailable={(why) => { setCamOpen(false); setError(`${why} Use Upload to pick a photo instead.`); }} />
+          )}
         </div>
       )}
 
@@ -144,7 +157,7 @@ export function BodyStep({ styling, skin, m, setM, picked, setPicked, photo, set
         <span className="q-title">Your height</span>
         <div className="chips">
           {HEIGHTS[styling].map(([label, cm], i) => (
-            <button key={label} className={`chip ${band === i ? 'on' : ''}`} onClick={() => setM({ ...m, height: u === 'in' ? Math.round(cm / 2.54) : cm })}>{label}</button>
+            <button key={label} className={`chip ${band === i ? 'on' : ''}`} onClick={() => setM((x) => ({ ...x, height: x.unit === 'in' ? Math.round(cm / 2.54) : cm }))}>{label}</button>
           ))}
         </div>
       </div>

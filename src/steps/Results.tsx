@@ -137,7 +137,7 @@ export function Results({ profile, onFace, onBody, onRestart }: {
         </div>
         <button className="btn small" onClick={downloadPdf}>⤓ Download PDF</button>
       </div>
-      <p className="small muted" style={{ margin: '-12px 0 0' }}>Saved for this session, so you can visit shops and come back. Download the PDF to keep a copy.</p>
+      <p className="small muted" style={{ margin: '-12px 0 0' }}>Saved on this device for 24 hours, so you can visit shops and come back. Download the PDF to keep a copy.</p>
 
       {/* Profile: each result is a picture you can correct (the hook for stylist review). */}
       <div className="profile-grid">

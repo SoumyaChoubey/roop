@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { drapeCandidates, type Palette } from '../lib/palettes';
 import { combineUndertone, type QuizAnswers, type SkinAnalysis } from '../lib/skin';
 import { ICONS } from '../art/icons';
@@ -16,7 +16,7 @@ const QUESTIONS: { key: keyof QuizAnswers; q: string; options: [string, string, 
 
 /** Undertone quiz (four taps), then a virtual drape so the person picks the palette by eye. */
 export function ColourStep({ skin, cropUrl, quiz, setQuiz, onDone }: {
-  skin: SkinAnalysis; cropUrl: string; quiz: QuizAnswers; setQuiz: (q: QuizAnswers) => void;
+  skin: SkinAnalysis; cropUrl: string; quiz: QuizAnswers; setQuiz: Dispatch<SetStateAction<QuizAnswers>>;
   onDone: (palette: Palette, undertone: ReturnType<typeof combineUndertone>) => void;
 }) {
   const [phase, setPhase] = useState<'quiz' | 'drape'>('quiz');
@@ -38,7 +38,7 @@ export function ColourStep({ skin, cropUrl, quiz, setQuiz, onDone }: {
             <span className="q-title">{q.q}</span>
             <div className="pick-grid">
               {q.options.map(([v, label, art]) => (
-                <button key={v} className={`pick ${quiz[q.key] === v ? 'on' : ''}`} onClick={() => setQuiz({ ...quiz, [q.key]: v } as QuizAnswers)}>
+                <button key={v} className={`pick ${quiz[q.key] === v ? 'on' : ''}`} onClick={() => setQuiz((x) => ({ ...x, [q.key]: v } as QuizAnswers))}>
                   <span className="pick-art" style={{ height: 38 }}>{art}</span>{label}
                 </button>
               ))}

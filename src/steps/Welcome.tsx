@@ -19,14 +19,14 @@ export function Welcome({ onStart }: { onStart: () => void }) {
         <div className="row"><span className="badge">3</span><b>Your guide</b><span className="muted small">colours, cuts and what to search for</span></div>
       </div>
       <div className="ok small">
-        <b>Your photos stay on your phone.</b> They're analysed inside your browser and never uploaded. Only the results (like
-        "oval face, deep warm colouring") are used to write your guide.
+        <b>Your photos stay on your phone.</b> They're analysed inside your browser and never uploaded or saved. Your results (like
+        "oval face, deep warm colouring") are kept on this device for 24 hours so you can come back to them. "Start over" clears them.
       </div>
       <div className="stack">
         <label className="check"><input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} /><span>I'm 18 or older.</span></label>
         <label className="check">
           <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-          <span>I agree to my photos being analysed on this device to create my style guide. Nothing is stored after I close the page.</span>
+          <span>I agree to my photos being analysed on this device to create my style guide. Photos are never stored; my results stay on this device for 24 hours.</span>
         </label>
       </div>
       <div className="footer-cta"><div><button className="btn block" disabled={!adult || !consent} onClick={onStart}>Start</button></div></div>

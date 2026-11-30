@@ -5,6 +5,7 @@ import { analyseSkin, type SkinAnalysis } from '../lib/skin';
 import { detectFace, fileToCanvas, pixels, segment } from '../lib/vision';
 import { FACE_LABEL } from '../rules/face';
 import { ICONS } from '../art/icons';
+import { CameraCapture, cameraSupported } from './Camera';
 import { FaceArt } from '../art';
 import { FACE_SHAPES, type FaceShape } from '../lib/face';
 
@@ -22,6 +23,10 @@ export function SelfieStep({ result, setResult, onNext, face, onFace, earlier = 
   earlier?: boolean; // results from an earlier selfie this session (the photo itself isn't kept)
 }) {
   const [busy, setBusy] = useState(false);
+  const [camOpen, setCamOpen] = useState(false);
+  const [native, setNative] = useState(!cameraSupported());
+  // In-page camera keeps the page alive; the phone's camera app is only a fallback.
+  const openCamera = () => (native ? cameraRef.current?.click() : setCamOpen(true));
   const [error, setError] = useState<string | null>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -95,6 +100,12 @@ export function SelfieStep({ result, setResult, onNext, face, onFace, earlier = 
       )}
 
       <input ref={cameraRef} type="file" accept="image/*" capture="user" hidden onChange={(e) => handle(e.target.files?.[0])} />
+      {camOpen && (
+        <CameraCapture facing="user" guide="face"
+          onCapture={(f) => { setCamOpen(false); handle(f); }}
+          onCancel={() => setCamOpen(false)}
+          onUnavailable={(why) => { setCamOpen(false); setNative(true); setError(`${why} Tap "Take a selfie" again to use your camera app, or Upload a photo.`); }} />
+      )}
       <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => handle(e.target.files?.[0])} />
 
       <div className="footer-cta">
@@ -103,18 +114,18 @@ export function SelfieStep({ result, setResult, onNext, face, onFace, earlier = 
             <button className="btn block" disabled><span className="spinner" /> Reading your photo…</button>
           ) : result ? (
             <>
-              <button className="btn ghost" onClick={() => fileRef.current?.click()}>Retake</button>
+              <button className="btn ghost" onClick={openCamera}>Retake</button>
               <button className="btn block" onClick={onNext}>Looks right, continue</button>
             </>
           ) : earlier ? (
             <>
-              <button className="btn ghost" onClick={() => cameraRef.current?.click()}>Retake</button>
+              <button className="btn ghost" onClick={openCamera}>Retake</button>
               <button className="btn block" onClick={onNext}>Keep my earlier results</button>
             </>
           ) : (
             <>
               <button className="btn ghost" onClick={() => fileRef.current?.click()}>Upload</button>
-              <button className="btn block" onClick={() => cameraRef.current?.click()}>Take a selfie</button>
+              <button className="btn block" onClick={openCamera}>Take a selfie</button>
             </>
           )}
         </div>

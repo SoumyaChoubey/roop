@@ -1,3 +1,4 @@
+import type { Dispatch, SetStateAction } from 'react';
 import type { About } from '../lib/recommend';
 import { BUDGETS, OCCASIONS, type Budget, type Climate, type Occasion, type Occupation } from '../rules/context';
 import { BodyArt } from '../art';
@@ -10,9 +11,10 @@ const JOBS: [Occupation, string][] = [
 ];
 const WEATHER: [Climate, string, keyof typeof ICONS][] = [['humid', 'Hot & humid', 'humid'], ['dry', 'Hot & dry', 'dry'], ['moderate', 'Mild', 'mild'], ['cold', 'Cold', 'cold']];
 
-export function AboutStep({ about, setAbout, onNext }: { about: About; setAbout: (a: About) => void; onNext: () => void }) {
-  const set = <K extends keyof About>(k: K, v: About[K]) => setAbout({ ...about, [k]: v });
-  const toggleOcc = (o: Occasion) => set('occasions', about.occasions.includes(o) ? about.occasions.filter((x) => x !== o) : [...about.occasions, o]);
+export function AboutStep({ about, setAbout, onNext }: { about: About; setAbout: Dispatch<SetStateAction<About>>; onNext: () => void }) {
+  // Functional updates: each tap builds on the latest answers, so quick taps never undo each other.
+  const set = <K extends keyof About>(k: K, v: About[K]) => setAbout((a) => ({ ...a, [k]: v }));
+  const toggleOcc = (o: Occasion) => setAbout((a) => ({ ...a, occasions: a.occasions.includes(o) ? a.occasions.filter((x) => x !== o) : [...a.occasions, o] }));
   const fill = '#127a7a';
   const kurta = <GarmentArt spec={{ sil: 'aLine', neck: about.styling === 'men' ? 'mandarin' : 'round', sleeve: 'threeQuarter', hem: 106, male: about.styling === 'men', details: about.styling === 'men' ? ['placket'] : [] }} fill={fill} />;
   const western = about.styling === 'men'
