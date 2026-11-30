@@ -17,8 +17,9 @@ export type SelfieResult = {
   multipleFaces: boolean;
 };
 
-export function SelfieStep({ result, setResult, onNext, face, onFace }: {
+export function SelfieStep({ result, setResult, onNext, face, onFace, earlier = false }: {
   result: SelfieResult | null; setResult: (r: SelfieResult | null) => void; onNext: () => void; face: FaceShape | null; onFace: (s: FaceShape) => void;
+  earlier?: boolean; // results from an earlier selfie this session (the photo itself isn't kept)
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -67,6 +68,7 @@ export function SelfieStep({ result, setResult, onNext, face, onFace }: {
       )}
 
       {result && <Overlay result={result} />}
+      {!result && earlier && <div className="ok small">Your earlier selfie results are saved for this session. Photos aren't kept, so retake if you'd like to see it again.</div>}
 
       {error && <div className="err">{error}</div>}
       {result?.multipleFaces && <div className="warn">We found more than one face and used the largest. A photo of just you works best.</div>}
@@ -103,6 +105,11 @@ export function SelfieStep({ result, setResult, onNext, face, onFace }: {
             <>
               <button className="btn ghost" onClick={() => fileRef.current?.click()}>Retake</button>
               <button className="btn block" onClick={onNext}>Looks right, continue</button>
+            </>
+          ) : earlier ? (
+            <>
+              <button className="btn ghost" onClick={() => cameraRef.current?.click()}>Retake</button>
+              <button className="btn block" onClick={onNext}>Keep my earlier results</button>
             </>
           ) : (
             <>

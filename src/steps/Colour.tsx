@@ -70,7 +70,7 @@ export function ColourStep({ skin, cropUrl, quiz, setQuiz, onDone }: {
         ))}
       </div>
       <div className="drape" style={{ backgroundColor: colour.hex }}>
-        <img src={cropUrl} alt="Your face against the selected colour" />
+        {cropUrl ? <img src={cropUrl} alt="Your face against the selected colour" /> : <span className="drape-label" style={{ position: 'static', transform: 'none' }}>Retake your selfie to see your face here</span>}
         <span className="drape-label">{colour.name}</span>
       </div>
       <div className="swatches">

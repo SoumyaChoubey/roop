@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { analyseBody, type BodyShape, type Measurements, type PhotoBody } from './lib/body';
-import type { FaceShape } from './lib/face';
-import { paletteFor, type Palette } from './lib/palettes';
+import type { FaceAnalysis, FaceShape } from './lib/face';
+import { PALETTES, paletteFor } from './lib/palettes';
 import type { Profile, About } from './lib/recommend';
-import { combineUndertone, emptyQuiz, type QuizAnswers } from './lib/skin';
+import { clearSession, useSessionState } from './lib/session';
+import { combineUndertone, emptyQuiz, type QuizAnswers, type SkinAnalysis } from './lib/skin';
 import { loadFace, loadSegmenter } from './lib/vision';
 import { AboutStep } from './steps/About';
 import { BodyStep } from './steps/Body';
@@ -21,53 +22,66 @@ const DEMO_FACE: Profile['face'] = { shape: 'oval', detected: ['oval', 'heart'],
 
 const defaultAbout: About = { styling: 'women', occupation: 'corporate', occasions: ['daily', 'work'], climate: 'moderate', budget: 'mid', wear: 'both' };
 
+// What survives a reload: results derived from the photos, never the photos themselves.
+type SelfieSummary = { face: FaceAnalysis; skin: SkinAnalysis };
+type ColourChoice = { paletteId: string; tone: ReturnType<typeof combineUndertone> };
+
 export default function App() {
-  const [step, setStep] = useState<Step>(DEMO ? (location.hash === '#demo:body' ? 'body' : 'results') : 'welcome');
-  const [about, setAbout] = useState<About>(defaultAbout);
-  const [selfie, setSelfie] = useState<SelfieResult | null>(null);
-  const [quiz, setQuiz] = useState<QuizAnswers>(emptyQuiz);
-  const [colour, setColour] = useState<{ palette: Palette; tone: ReturnType<typeof combineUndertone> } | null>(null);
-  const [measures, setMeasures] = useState<Measurements>({ unit: 'in' });
-  const [bodyPhoto, setBodyPhoto] = useState<{ body: PhotoBody | null; url: string } | null>(null);
-  const [skipBody, setSkipBody] = useState(false);
-  const [faceOverride, setFaceOverride] = useState<FaceShape | null>(null);
-  const [bodyOverride, setBodyOverride] = useState<BodyShape | null>(null);
-  const [bodyPick, setBodyPick] = useState<BodyShape | null>(DEMO ? 'pear' : null);
+  const keep = !DEMO; // the demo never writes to session storage
+  const [step, setStep] = useSessionState<Step>('step', DEMO ? (location.hash === '#demo:body' ? 'body' : 'results') : 'welcome', keep);
+  const [about, setAbout] = useSessionState<About>('about', defaultAbout, keep);
+  const [selfie, setSelfie] = useState<SelfieResult | null>(null); // in memory only: holds the photo
+  const [selfieSum, setSelfieSum] = useSessionState<SelfieSummary | null>('selfie', null, keep);
+  const [quiz, setQuiz] = useSessionState<QuizAnswers>('quiz', emptyQuiz, keep);
+  const [colourChoice, setColourChoice] = useSessionState<ColourChoice | null>('colour', null, keep);
+  const [measures, setMeasures] = useSessionState<Measurements>('measures', { unit: 'in' }, keep);
+  const [bodyPhoto, setBodyPhoto] = useState<{ body: PhotoBody | null; url: string } | null>(null); // photo: memory only
+  const [bodyPhotoBody, setBodyPhotoBody] = useSessionState<PhotoBody | null>('bodyPhoto', null, keep);
+  const [skipBody, setSkipBody] = useSessionState('skipBody', false, keep);
+  const [faceOverride, setFaceOverride] = useSessionState<FaceShape | null>('faceOverride', null, keep);
+  const [bodyOverride, setBodyOverride] = useSessionState<BodyShape | null>('bodyOverride', null, keep);
+  const [bodyPick, setBodyPick] = useSessionState<BodyShape | null>('bodyPick', DEMO ? 'pear' : null, keep);
+
+  const colour = useMemo(() => {
+    const palette = colourChoice && PALETTES.find((p) => p.id === colourChoice.paletteId);
+    return palette ? { palette, tone: colourChoice.tone } : null;
+  }, [colourChoice]);
 
   // Start downloading the face models while the person fills in the "about" step.
   useEffect(() => {
     if (step === 'about') { loadFace(); loadSegmenter(); }
-    window.scrollTo({ top: 0 });
+    if (step !== 'results') window.scrollTo({ top: 0 });
   }, [step]);
 
   const profile: Profile = useMemo(() => {
-    const body = skipBody ? null : analyseBody(measures, bodyPhoto?.body ?? null, about.styling, bodyPick);
+    const body = skipBody ? null : analyseBody(measures, bodyPhotoBody, about.styling, bodyPick);
     return {
       about,
-      face: selfie ? {
-        shape: faceOverride ?? selfie.face.top[0], detected: selfie.face.top, scores: selfie.face.scores,
-        confidence: selfie.face.confidence, overridden: Boolean(faceOverride && faceOverride !== selfie.face.top[0]),
+      face: selfieSum ? {
+        shape: faceOverride ?? selfieSum.face.top[0], detected: selfieSum.face.top, scores: selfieSum.face.scores,
+        confidence: selfieSum.face.confidence, overridden: Boolean(faceOverride && faceOverride !== selfieSum.face.top[0]),
       } : DEMO ? { ...DEMO_FACE!, shape: faceOverride ?? 'oval', overridden: Boolean(faceOverride) } : null,
-      colour: DEMO && !selfie ? { monk: 6, depth: 'medium', undertone: 'warm', contrast: 'high', certainty: 'fair', palette: paletteFor('medium', 'warm'), skinHex: '#a0785c' } : selfie && colour ? {
-        monk: selfie.skin.monk.level, depth: selfie.skin.depth, undertone: colour.tone.undertone, contrast: selfie.skin.contrast,
-        certainty: colour.tone.certainty, palette: colour.palette, skinHex: selfie.skin.hex,
+      colour: DEMO && !selfieSum ? { monk: 6, depth: 'medium', undertone: 'warm', contrast: 'high', certainty: 'fair', palette: paletteFor('medium', 'warm'), skinHex: '#a0785c' } : selfieSum && colour ? {
+        monk: selfieSum.skin.monk.level, depth: selfieSum.skin.depth, undertone: colour.tone.undertone, contrast: selfieSum.skin.contrast,
+        certainty: colour.tone.certainty, palette: colour.palette, skinHex: selfieSum.skin.hex,
       } : null,
       body: body ? {
         shape: bodyOverride ?? body.shape, detected: body.shape, source: body.source, confidence: body.confidence, height: body.height, legs: body.legs,
         overridden: Boolean(bodyOverride && bodyOverride !== body.shape),
       } : null,
     };
-  }, [about, selfie, colour, measures, bodyPhoto, skipBody, faceOverride, bodyOverride, bodyPick]);
+  }, [about, selfieSum, colour, measures, bodyPhotoBody, skipBody, faceOverride, bodyOverride, bodyPick]);
 
   const restart = () => {
-    setStep('welcome'); setSelfie(null); setQuiz(emptyQuiz); setColour(null); setMeasures({ unit: 'in' });
-    setBodyPhoto(null); setSkipBody(false); setFaceOverride(null); setBodyOverride(null); setBodyPick(null);
+    clearSession();
+    setStep('welcome'); setSelfie(null); setSelfieSum(null); setQuiz(emptyQuiz); setColourChoice(null); setMeasures({ unit: 'in' });
+    setBodyPhoto(null); setBodyPhotoBody(null); setSkipBody(false); setFaceOverride(null); setBodyOverride(null); setBodyPick(null);
   };
 
   const idx = ORDER.indexOf(step);
   return (
     <div className={`app ${step === 'results' ? 'wide' : ''}`}>
-      <header className="topbar">
+      <header className="topbar screen-only">
         <div className="brand"><span className="brand-dot" />roop</div>
         {step !== 'welcome' && step !== 'results' && (
           <div className="row">
@@ -79,13 +93,19 @@ export default function App() {
 
       {step === 'welcome' && <Welcome onStart={() => setStep('about')} />}
       {step === 'about' && <AboutStep about={about} setAbout={setAbout} onNext={() => setStep('selfie')} />}
-      {step === 'selfie' && <SelfieStep result={selfie} setResult={(r) => { setSelfie(r); setFaceOverride(null); setColour(null); }} onNext={() => setStep('colour')} face={faceOverride} onFace={setFaceOverride} />}
-      {step === 'colour' && selfie && (
-        <ColourStep skin={selfie.skin} cropUrl={selfie.cropUrl} quiz={quiz} setQuiz={setQuiz}
-          onDone={(palette, tone) => { setColour({ palette, tone }); setStep('body'); }} />
+      {step === 'selfie' && (
+        <SelfieStep result={selfie} earlier={!selfie && Boolean(selfieSum)}
+          setResult={(r) => { setSelfie(r); setSelfieSum(r ? { face: r.face, skin: r.skin } : null); setFaceOverride(null); setColourChoice(null); }}
+          onNext={() => setStep('colour')} face={faceOverride} onFace={setFaceOverride} />
+      )}
+      {step === 'colour' && selfieSum && (
+        <ColourStep skin={selfieSum.skin} cropUrl={selfie?.cropUrl ?? ''} quiz={quiz} setQuiz={setQuiz}
+          onDone={(palette, tone) => { setColourChoice({ paletteId: palette.id, tone }); setStep('body'); }} />
       )}
       {step === 'body' && (
-        <BodyStep styling={about.styling} skin={selfie?.skin.hex ?? '#c99a72'} m={measures} setM={setMeasures} picked={bodyPick} setPicked={setBodyPick} photo={bodyPhoto} setPhoto={setBodyPhoto}
+        <BodyStep styling={about.styling} skin={selfieSum?.skin.hex ?? '#c99a72'} m={measures} setM={setMeasures} picked={bodyPick} setPicked={setBodyPick}
+          photo={bodyPhoto ?? (bodyPhotoBody ? { body: bodyPhotoBody, url: '' } : null)}
+          setPhoto={(p) => { setBodyPhoto(p); setBodyPhotoBody(p?.body ?? null); }}
           onNext={() => { setSkipBody(false); setBodyOverride(null); setStep('results'); }}
           onSkip={() => { setSkipBody(true); setStep('results'); }} />
       )}

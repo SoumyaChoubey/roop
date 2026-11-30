@@ -125,7 +125,7 @@ export function BodyStep({ styling, skin, m, setM, picked, setPicked, photo, set
           </div>
           {photo && (
             <div className="row" style={{ alignItems: 'flex-start' }}>
-              <img src={photo.url} alt="Your full-length photo" style={{ width: 80, borderRadius: 10 }} />
+              {photo.url && <img src={photo.url} alt="Your full-length photo" style={{ width: 80, borderRadius: 10 }} />}
               <div className="stack small" style={{ gap: 6 }}>
                 <span className="ok">Photo read.</span>
                 {photo.body?.warnings.map((w) => <span key={w} className="warn">{w}</span>)}

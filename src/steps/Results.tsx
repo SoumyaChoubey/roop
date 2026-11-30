@@ -11,11 +11,13 @@ import { fabricAdvice } from '../rules/fabrics';
 import { STATIC, getIdeas, getProducts, getStatus, getWriteUp } from '../lib/api';
 import { BOARD_GROUPS, VIBES, boardQuery, type Vibe } from '../rules/vibes';
 import { NECK_LABEL } from '../art';
+import { readSession, useSessionState, writeSession } from '../lib/session';
+import { StyleReport } from './Report';
 
 type Tab = 'overview' | 'colours' | 'fabrics' | 'face' | 'western' | 'indian' | 'ideas' | 'shop';
-type WriteUp = { headline: string; intro: string; highlights: { title: string; detail: string }[]; outfits: { occasion: string; outfit: string }[]; shopping_list: string[] };
+export type WriteUp = { headline: string; intro: string; highlights: { title: string; detail: string }[]; outfits: { occasion: string; outfit: string }[]; shopping_list: string[] };
 type IdeaBoard = { pins: { id: string; title: string; image: string; width: number; height: number; url: string; color: string | null; inPalette: boolean }[]; source: string; error?: string };
-type ProductHit = { id: string; source: string; title: string; brand: string; price: number | null; mrp: number | null; url: string; image: string | null; reasons: string[]; specs?: Record<string, string> };
+export type ProductHit = { id: string; source: string; title: string; brand: string; price: number | null; mrp: number | null; url: string; image: string | null; reasons: string[]; specs?: Record<string, string> };
 
 const SOURCE_LABEL = { measurements: 'From your measurements', photo: 'From your photo', self: 'You picked this' } as const;
 
@@ -23,17 +25,27 @@ export function Results({ profile, onFace, onBody, onRestart }: {
   profile: Profile; onFace: (s: FaceShape) => void; onBody: (s: BodyShape) => void; onRestart: () => void;
 }) {
   const recs = useMemo(() => recommend(profile), [profile]);
+  // Come back to the same scroll position after visiting a shop (or a reload).
+  useEffect(() => {
+    const y = readSession<number>('scroll');
+    const t = y ? window.setTimeout(() => window.scrollTo({ top: y }), 450) : 0;
+    const save = () => writeSession('scroll', Math.round(window.scrollY));
+    window.addEventListener('pagehide', save);
+    document.addEventListener('visibilitychange', save);
+    window.addEventListener('scroll', save, { passive: true });
+    return () => { window.clearTimeout(t); window.removeEventListener('pagehide', save); document.removeEventListener('visibilitychange', save); window.removeEventListener('scroll', save); };
+  }, []);
   const fabrics = useMemo(() => fabricAdvice({
     styling: profile.about.styling, body: profile.body?.shape ?? null, depth: profile.colour?.depth ?? null, undertone: profile.colour?.undertone ?? null,
     contrast: profile.colour?.contrast ?? null, climate: profile.about.climate, occasions: profile.about.occasions,
   }), [profile]);
-  const [tab, setTab] = useState<Tab>('overview');
+  const [tab, setTab] = useSessionState<Tab>('tab', 'overview');
   const [status, setStatus] = useState<{ writeUp: boolean; products: number } | null>(null);
   const [note, setNote] = useState<WriteUp | null>(null);
   const [noteState, setNoteState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [noteError, setNoteError] = useState<string>('');
   const [products, setProducts] = useState<Record<string, ProductHit[]> | null>(null);
-  const [vibe, setVibe] = useState<Vibe>('classic');
+  const [vibe, setVibe] = useSessionState<Vibe>('vibe', 'classic');
   const [ideas, setIdeas] = useState<Record<string, IdeaBoard>>({});
   const [ideasPending, setIdeasPending] = useState<Set<string>>(new Set());
   const styling = profile.about.styling;
@@ -110,12 +122,22 @@ export function Results({ profile, onFace, onBody, onRestart }: {
   tabs.push(['ideas', 'Ideas'], ['shop', 'Shop']);
   const shapes = styling === 'women' ? WOMEN_SHAPES : MEN_SHAPES;
 
+  const specs = boards.map((b) => ({
+    title: `${b.group.title}, ${VIBES[vibe].label.toLowerCase()}`,
+    spec: makeSpec(b.tip.label, b.id, neckNames, fabrics.great.slice(0, 2).map((f) => f.fabric.name), best.slice(0, 3).map((c) => c.name), VIBES[vibe].label),
+  }));
+
   return (
-    <div className="stack-lg">
-      <div>
-        <span className="eyebrow">Your style guide</span>
-        <h1 style={{ marginTop: 4 }}>{note?.headline ?? 'Here\'s what suits you'}</h1>
+    <>
+    <div className="stack-lg screen-only">
+      <div className="row" style={{ alignItems: 'flex-end', gap: 12 }}>
+        <div style={{ flex: 1 }}>
+          <span className="eyebrow">Your style guide</span>
+          <h1 style={{ marginTop: 4 }}>{note?.headline ?? 'Here\'s what suits you'}</h1>
+        </div>
+        <button className="btn small" onClick={downloadPdf}>⤓ Download PDF</button>
       </div>
+      <p className="small muted" style={{ margin: '-12px 0 0' }}>Saved for this session, so you can visit shops and come back. Download the PDF to keep a copy.</p>
 
       {/* Profile: each result is a picture you can correct (the hook for stylist review). */}
       <div className="profile-grid">
@@ -371,10 +393,24 @@ export function Results({ profile, onFace, onBody, onRestart }: {
         </div>
       )}
 
-      <div className="row" style={{ justifyContent: 'center' }}><button className="btn link" onClick={onRestart}>Start over</button></div>
+      <div className="row" style={{ justifyContent: 'center', gap: 16 }}>
+        <button className="btn ghost" onClick={downloadPdf}>⤓ Download PDF</button>
+        <button className="btn link" onClick={onRestart}>Start over</button>
+      </div>
       <p className="small muted" style={{ textAlign: 'center', margin: 0 }}>Starting points, not rules. A stylist can confirm your colours with a real fabric drape.</p>
     </div>
+    <StyleReport profile={profile} recs={recs} fabrics={fabrics} theme={theme} note={note} products={products} specs={specs} />
+    </>
   );
+}
+
+/** Print the style guide; "Save as PDF" in the print dialog downloads it. The title becomes the file name. */
+function downloadPdf() {
+  const old = document.title;
+  document.title = `Roop style guide ${new Date().toISOString().slice(0, 10)}`;
+  const restore = () => { document.title = old; window.removeEventListener('afterprint', restore); };
+  window.addEventListener('afterprint', restore);
+  window.print();
 }
 
 /** A plain-language spec a tailor or small brand can make from: cut, neck, fabric, colours, vibe. */
